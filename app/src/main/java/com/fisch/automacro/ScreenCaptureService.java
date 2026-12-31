@@ -200,33 +200,8 @@ public class ScreenCaptureService extends Service {
                         sendStatus("ACTIVE");
                     }
 
-                    if (frameCount % 30 == 0) {
-                        analyzeImage(image);
-                    }
-
-                } catch (Exception e) {
-                    Log.e(TAG, "Frame analysis error", e);
-                } finally {
-                    image.close();
-                }
-            }
-
-        }, handler);
-
-        virtualDisplay = mediaProjection.createVirtualDisplay(
-            "FischScreenCapture",
-            width,
-            height,
-            density,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            imageReader.getSurface(),
-            null,
-            handler
-        );
-
-        Log.i(TAG, "Capture initialized: " + width + "x" + height);
-    }
-
+                    );
+                    
     private void analyzeImage(Image image) {
 
         Image.Plane[] planes = image.getPlanes();
@@ -331,8 +306,254 @@ public class ScreenCaptureService extends Service {
         );
 
         sendAnalysis(result);
-        Log.i(TAG, result);
+        Log.i(TAG, result)
+    
+
+private String findBar(boolean[][] edges) {
+
+    int[] rowCount = new int[GRID_H];
+
+    for (int y = 0; y < GRID_H; y++) {
+        for (int x = 0; x < GRID_W; x++) {
+            if (edges[y][x]) rowCount[y]++;
+        }
     }
+
+    int bestScore = 0;
+    int bestTop = -1;
+    int bestBottom = -1;
+
+    for (int a = 0; a < GRID_H; a++) {
+        for (int b = a + 2; b < Math.min(GRID_H, a + 13); b++) {
+
+            if (rowCount[a] < 8 || rowCount[b] < 8) continue;
+
+            int score = rowCount[a] + rowCount[b];
+
+            if (score > bestScore) {
+                bestScore = score;
+                bestTop = a;
+                bestBottom = b;
+            }
+        }
+    }
+
+    if (bestTop == -1) return "NOT FOUND";
+
+    return "Y:" + bestTop + "-" + bestBottom
+        + " SCORE:" + bestScore;
+}
+
+private String findObjects(
+    boolean[][] horizontal,
+    boolean[][] vertical
+) {
+
+    boolean[][] visited = new boolean[GRID_H][GRID_W];
+
+    int[] qx = new int[GRID_W * GRID_H];
+    int[] qy = new int[GRID_W * GRID_H];
+
+    int objectCount = 0;
+    String result = "OBJECTS:";
+
+    for (int y = 0; y < GRID_H; y++) {
+        for (int x = 0; x < GRID_W; x++) {
+
+            if (visited[y][x]) continue;
+            if (!horizontal[y][x] && !vertical[y][x]) continue;
+
+            int head = 0;
+            int tail = 0;
+
+            qx[tail] = x;
+            qy[tail] = y;
+            tail++;
+
+            visited[y][x] = true;
+
+            int minX = x, maxX = x;
+            int minY = y, maxY = y;
+            int area = 0;
+
+            while (head < tail) {
+
+                int cx = qx[head];
+                int cy = qy[head];
+                head++;
+
+                area++;
+
+                minX = Math.min(minX, cx);
+                maxX = Math.max(maxX, cx);
+                minY = Math.min(minY, cy);
+                maxY = Math.max(maxY, cy);
+
+                for (int dy = -1; dy <= 1; dy++) {
+                    for (int dx = -1; dx <= 1; dx++) {
+
+                        int nx = cx + dx;
+                        int ny = cy + dy;
+
+                        if (nx < 0 || ny < 0 ||
+                            nx >= GRID_W || ny >= GRID_H) continue;
+
+                        if (visited[ny][nx]) continue;
+
+                        if (!horizontal[ny][nx] &&
+                            !vertical[ny][nx]) continue;
+
+                        visited[ny][nx] = true;
+
+                        if (tail < qx.length) {
+                            qx[tail] = nx;
+                            qy[tail] = ny;
+                            tail++;
+                        }
+                    }
+                }
+            }
+
+            if (area >= 5) {
+                objectCount++;
+
+                if (objectCount <= 4) {
+                    result += " [" + objectCount +
+                        " X:" + minX + "-" + maxX +
+                        " Y:" + minY + "-" + maxY +
+                        " A:" + area + "]";
+                }
+            }
+        }
+    }
+
+    if (objectCount == 0) return "OBJECTS: NONE";
+
+    return result + " TOTAL:" + objectCount;
+}
+
+private String findBar(boolean[][] edges) {
+
+    int[] rowCount = new int[GRID_H];
+
+    for (int y = 0; y < GRID_H; y++) {
+        for (int x = 0; x < GRID_W; x++) {
+            if (edges[y][x]) rowCount[y]++;
+        }
+    }
+
+    int bestScore = 0;
+    int bestTop = -1;
+    int bestBottom = -1;
+
+    for (int a = 0; a < GRID_H; a++) {
+        for (int b = a + 2; b < Math.min(GRID_H, a + 13); b++) {
+
+            if (rowCount[a] < 8 || rowCount[b] < 8) continue;
+
+            int score = rowCount[a] + rowCount[b];
+
+            if (score > bestScore) {
+                bestScore = score;
+                bestTop = a;
+                bestBottom = b;
+            }
+        }
+    }
+
+    if (bestTop == -1) return "NOT FOUND";
+
+    return "Y:" + bestTop + "-" + bestBottom
+        + " SCORE:" + bestScore;
+}
+
+private String findObjects(
+    boolean[][] horizontal,
+    boolean[][] vertical
+) {
+
+    boolean[][] visited = new boolean[GRID_H][GRID_W];
+
+    int[] qx = new int[GRID_W * GRID_H];
+    int[] qy = new int[GRID_W * GRID_H];
+
+    int objectCount = 0;
+    String result = "OBJECTS:";
+
+    for (int y = 0; y < GRID_H; y++) {
+        for (int x = 0; x < GRID_W; x++) {
+
+            if (visited[y][x]) continue;
+            if (!horizontal[y][x] && !vertical[y][x]) continue;
+
+            int head = 0;
+            int tail = 0;
+
+            qx[tail] = x;
+            qy[tail] = y;
+            tail++;
+
+            visited[y][x] = true;
+
+            int minX = x, maxX = x;
+            int minY = y, maxY = y;
+            int area = 0;
+
+            while (head < tail) {
+
+                int cx = qx[head];
+                int cy = qy[head];
+                head++;
+
+                area++;
+
+                minX = Math.min(minX, cx);
+                maxX = Math.max(maxX, cx);
+                minY = Math.min(minY, cy);
+                maxY = Math.max(maxY, cy);
+
+                for (int dy = -1; dy <= 1; dy++) {
+                    for (int dx = -1; dx <= 1; dx++) {
+
+                        int nx = cx + dx;
+                        int ny = cy + dy;
+
+                        if (nx < 0 || ny < 0 ||
+                            nx >= GRID_W || ny >= GRID_H) continue;
+
+                        if (visited[ny][nx]) continue;
+
+                        if (!horizontal[ny][nx] &&
+                            !vertical[ny][nx]) continue;
+
+                        visited[ny][nx] = true;
+
+                        if (tail < qx.length) {
+                            qx[tail] = nx;
+                            qy[tail] = ny;
+                            tail++;
+                        }
+                    }
+                }
+            }
+
+            if (area >= 5) {
+                objectCount++;
+
+                if (objectCount <= 4) {
+                    result += " [" + objectCount +
+                        " X:" + minX + "-" + maxX +
+                        " Y:" + minY + "-" + maxY +
+                        " A:" + area + "]";
+                }
+            }
+        }
+    }
+
+    if (objectCount == 0) return "OBJECTS: NONE";
+
+    return result + " TOTAL:" + objectCount;
+}
 
     private int countHorizontalLines(boolean[][] edges) {
 
