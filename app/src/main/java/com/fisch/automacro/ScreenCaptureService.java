@@ -16,21 +16,28 @@ import android.media.projection.MediaProjectionManager;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.Handler;
+import android.os.Looper;
 import android.util.DisplayMetrics;
+import android.util.Log;
 import android.view.WindowManager;
 
 public class ScreenCaptureService extends Service {
 
     private static final String CHANNEL_ID = "screen_capture";
+    private static final String TAG = "FischCapture";
 
     private MediaProjection mediaProjection;
     private MediaProjection.Callback projectionCallback;
     private VirtualDisplay virtualDisplay;
     private ImageReader imageReader;
 
+    private Handler handler;
+    private long frameCount = 0;
+
     @Override
     public void onCreate() {
         super.onCreate();
+        handler = new Handler(Looper.getMainLooper());
         createNotificationChannel();
     }
 
@@ -58,14 +65,26 @@ public class ScreenCaptureService extends Service {
             return START_NOT_STICKY;
         }
 
-        Notification notification =
-            new Notification.Builder(this, CHANNEL_ID)
-                .setContentTitle("Fisch Auto Macro")
-                .setContentText("Screen capture is active")
-                .setSmallIcon(android.R.drawable.ic_menu_view)
-                .build();
-
-        startForeground(1, notification);
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(
+                1,
+                new Notification.Builder(this, CHANNEL_ID)
+                    .setContentTitle("Fisch Auto Macro")
+                    .setContentText("Screen capture is active")
+                    .setSmallIcon(android.R.drawable.ic_menu_view)
+                    .build(),
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            );
+        } else {
+            startForeground(
+                1,
+                new Notification.Builder(this)
+                    .setContentTitle("Fisch Auto Macro")
+                    .setContentText("Screen capture is active")
+                    .setSmallIcon(android.R.drawable.ic_menu_view)
+                    .build()
+            );
+        }
 
         int resultCode = intent.getIntExtra("resultCode", 0);
 
@@ -97,14 +116,12 @@ public class ScreenCaptureService extends Service {
         projectionCallback = new MediaProjection.Callback() {
             @Override
             public void onStop() {
+                Log.i(TAG, "Capture stopped by Android");
                 stopSelf();
             }
         };
 
-        mediaProjection.registerCallback(
-            projectionCallback,
-            new Handler(getMainLooper())
-        );
+        mediaProjection.registerCallback(projectionCallback, handler);
 
         startCapture();
 
@@ -132,12 +149,29 @@ public class ScreenCaptureService extends Service {
         );
 
         imageReader.setOnImageAvailableListener(reader -> {
+
             Image image = reader.acquireLatestImage();
 
             if (image != null) {
-                image.close();
+                try {
+                    frameCount++;
+
+                    if (frameCount == 1 || frameCount % 30 == 0) {
+                        Log.i(
+                            TAG,
+                            "Frames: " + frameCount
+                            + ", size: "
+                            + image.getWidth() + "x"
+                            + image.getHeight()
+                        );
+                    }
+
+                } finally {
+                    image.close();
+                }
             }
-        }, new Handler(getMainLooper()));
+
+        }, handler);
 
         virtualDisplay = mediaProjection.createVirtualDisplay(
             "FischScreenCapture",
@@ -147,8 +181,10 @@ public class ScreenCaptureService extends Service {
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
             imageReader.getSurface(),
             null,
-            null
+            handler
         );
+
+        Log.i(TAG, "Capture initialized: " + width + "x" + height);
     }
 
     @Override
