@@ -1,4 +1,3 @@
-
 package com.fisch.automacro;
 
 import android.app.Service;
@@ -6,15 +5,25 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Intent;
+import android.graphics.PixelFormat;
+import android.hardware.display.DisplayManager;
+import android.hardware.display.VirtualDisplay;
+import android.media.Image;
+import android.media.ImageReader;
 import android.media.projection.MediaProjection;
 import android.media.projection.MediaProjectionManager;
 import android.os.Build;
 import android.os.IBinder;
+import android.util.DisplayMetrics;
+import android.view.WindowManager;
 
 public class ScreenCaptureService extends Service {
 
     private static final String CHANNEL_ID = "screen_capture";
+
     private MediaProjection mediaProjection;
+    private VirtualDisplay virtualDisplay;
+    private ImageReader imageReader;
 
     @Override
     public void onCreate() {
@@ -79,13 +88,70 @@ public class ScreenCaptureService extends Service {
 
         if (mediaProjection == null) {
             stopSelf();
+            return START_NOT_STICKY;
         }
+
+        startCapture();
 
         return START_NOT_STICKY;
     }
 
+    private void startCapture() {
+
+        DisplayMetrics metrics = new DisplayMetrics();
+
+        WindowManager wm =
+            (WindowManager) getSystemService(WINDOW_SERVICE);
+
+        wm.getDefaultDisplay().getRealMetrics(metrics);
+
+        int width = metrics.widthPixels;
+        int height = metrics.heightPixels;
+        int density = metrics.densityDpi;
+
+        imageReader = ImageReader.newInstance(
+            width,
+            height,
+            PixelFormat.RGBA_8888,
+            2
+        );
+
+        imageReader.setOnImageAvailableListener(reader -> {
+
+            Image image = reader.acquireLatestImage();
+
+            if (image != null) {
+                // Кадр екрана успішно отримано.
+                image.close();
+            }
+
+        }, null);
+
+        virtualDisplay = mediaProjection.createVirtualDisplay(
+            "FischScreenCapture",
+            width,
+            height,
+            density,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+            imageReader.getSurface(),
+            null,
+            null
+        );
+    }
+
     @Override
     public void onDestroy() {
+
+        if (virtualDisplay != null) {
+            virtualDisplay.release();
+            virtualDisplay = null;
+        }
+
+        if (imageReader != null) {
+            imageReader.close();
+            imageReader = null;
+        }
+
         if (mediaProjection != null) {
             mediaProjection.stop();
             mediaProjection = null;
