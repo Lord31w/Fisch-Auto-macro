@@ -1,7 +1,11 @@
+
 package com.fisch.automacro;
 
 import android.app.Service;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.BroadcastReceiver;
+import android.os.Build;
 import android.os.IBinder;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
@@ -18,6 +22,23 @@ public class OverlayService extends Service {
     private WindowManager windowManager;
     private View panel;
     private TextView status;
+
+    private final BroadcastReceiver statusReceiver =
+        new BroadcastReceiver() {
+            @Override
+            public void onReceive(
+                android.content.Context context,
+                Intent intent
+            ) {
+                String value = intent.getStringExtra(
+                    ScreenCaptureService.EXTRA_STATUS
+                );
+
+                if (value != null && status != null) {
+                    status.setText("CAPTURE: " + value);
+                }
+            }
+        };
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -42,8 +63,8 @@ public class OverlayService extends Service {
         title.setTextSize(17);
 
         status = new TextView(this);
-        status.setText("STATUS: READY");
-        status.setTextColor(Color.GREEN);
+        status.setText("CAPTURE: STOPPED");
+        status.setTextColor(Color.YELLOW);
 
         Button ready = new Button(this);
         ready.setText("READY");
@@ -64,8 +85,6 @@ public class OverlayService extends Service {
         layout.addView(stop);
         layout.addView(close);
 
-close.setOnClickListener(v -> stopSelf());
-
         ready.setOnClickListener(v ->
             status.setText("STATUS: READY"));
 
@@ -74,6 +93,8 @@ close.setOnClickListener(v -> stopSelf());
 
         stop.setOnClickListener(v ->
             status.setText("STATUS: STOPPED"));
+
+        close.setOnClickListener(v -> stopSelf());
 
         title.setOnTouchListener(new View.OnTouchListener() {
             private int initialX, initialY;
@@ -119,14 +140,34 @@ close.setOnClickListener(v -> stopSelf());
         params.y = 150;
 
         windowManager.addView(panel, params);
+
+        IntentFilter filter = new IntentFilter(
+            ScreenCaptureService.ACTION_STATUS
+        );
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(
+                statusReceiver,
+                filter,
+                Context.RECEIVER_NOT_EXPORTED
+            );
+        } else {
+            registerReceiver(statusReceiver, filter);
+        }
     }
 
     @Override
     public void onDestroy() {
+        try {
+            unregisterReceiver(statusReceiver);
+        } catch (Exception ignored) {
+        }
+
         if (panel != null && windowManager != null) {
             windowManager.removeView(panel);
             panel = null;
         }
+
         super.onDestroy();
     }
 }
