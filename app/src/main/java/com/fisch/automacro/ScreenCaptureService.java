@@ -151,30 +151,29 @@ startCapture();
             null
         );
     }
+@Override
+public void onDestroy() {
 
-    @Override
-    public void onDestroy() {
-
-        if (virtualDisplay != null) {
-            virtualDisplay.release();
-            virtualDisplay = null;
-        }
-
-        if (imageReader != null) {
-            imageReader.close();
-            imageReader = null;
-        }
-
-        if (mediaProjection != null) {
-            mediaProjection.stop();
-            mediaProjection = null;
-        }
-
-        super.onDestroy();
+    if (virtualDisplay != null) {
+        virtualDisplay.release();
+        virtualDisplay = null;
     }
 
-    @Override
-    public IBinder onBind(Intent intent) {
-        return null;
+    if (imageReader != null) {
+        imageReader.setOnImageAvailableListener(null, null);
+        imageReader.close();
+        imageReader = null;
     }
+
+    if (mediaProjection != null) {
+        if (projectionCallback != null) {
+            mediaProjection.unregisterCallback(projectionCallback);
+            projectionCallback = null;
+        }
+
+        mediaProjection.stop();
+        mediaProjection = null;
+    }
+
+    super.onDestroy();
 }
