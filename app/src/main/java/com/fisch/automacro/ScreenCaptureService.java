@@ -22,6 +22,7 @@ public class ScreenCaptureService extends Service {
     private static final String CHANNEL_ID = "screen_capture";
 
     private MediaProjection mediaProjection;
+    private MediaProjection.Callback projectionCallback;
     private VirtualDisplay virtualDisplay;
     private ImageReader imageReader;
 
@@ -91,7 +92,19 @@ public class ScreenCaptureService extends Service {
             return START_NOT_STICKY;
         }
 
-        startCapture();
+        projectionCallback = new MediaProjection.Callback() {
+    @Override
+    public void onStop() {
+        stopSelf();
+    }
+};
+
+mediaProjection.registerCallback(
+    projectionCallback,
+    new android.os.Handler(getMainLooper())
+);
+
+startCapture();
 
         return START_NOT_STICKY;
     }
