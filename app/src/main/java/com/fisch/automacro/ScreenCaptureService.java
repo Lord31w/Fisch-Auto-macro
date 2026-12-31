@@ -21,6 +21,8 @@ import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.WindowManager;
 
+import java.nio.ByteBuffer;
+
 public class ScreenCaptureService extends Service {
 
     public static final String ACTION_STATUS =
@@ -39,6 +41,9 @@ public class ScreenCaptureService extends Service {
     private Handler handler;
     private long frameCount = 0;
     private boolean active = false;
+
+    private static final int SAMPLE_COLS = 24;
+    private static final int SAMPLE_ROWS = 14;
 
     @Override
     public void onCreate() {
@@ -184,9 +189,11 @@ public class ScreenCaptureService extends Service {
                     }
 
                     if (frameCount % 30 == 0) {
-                        Log.i(TAG, "Frames: " + frameCount);
+                        analyzeImage(image);
                     }
 
+                } catch (Exception e) {
+                    Log.e(TAG, "Frame analysis error", e);
                 } finally {
                     image.close();
                 }
@@ -206,6 +213,85 @@ public class ScreenCaptureService extends Service {
         );
 
         Log.i(TAG, "Capture initialized: " + width + "x" + height);
+    }
+
+    private void analyzeImage(Image image) {
+
+        Image.Plane[] planes = image.getPlanes();
+
+        if (planes == null || planes.length == 0) {
+            return;
+        }
+
+        Image.Plane plane = planes[0];
+        ByteBuffer buffer = plane.getBuffer();
+
+        int rowStride = plane.getRowStride();
+        int pixelStride = plane.getPixelStride();
+        int base = buffer.position();
+
+        int width = image.getWidth();
+        int height = image.getHeight();
+
+        long totalBrightness = 0;
+        long centerBrightness = 0;
+
+        int totalSamples = 0;
+        int centerSamples = 0;
+
+        for (int row = 0; row < SAMPLE_ROWS; row++) {
+
+            int y = row * height / SAMPLE_ROWS;
+
+            for (int col = 0; col < SAMPLE_COLS; col++) {
+
+                int x = col * width / SAMPLE_COLS;
+
+                int index = base + y * rowStride
+                    + x * pixelStride;
+
+                if (index < 0 || index + 2 >= buffer.limit()) {
+                    continue;
+                }
+
+                int red = buffer.get(index) & 0xFF;
+                int green = buffer.get(index + 1) & 0xFF;
+                int blue = buffer.get(index + 2) & 0xFF;
+
+                int brightness = (int) (
+                    0.299 * red +
+                    0.587 * green +
+                    0.114 * blue
+                );
+
+                totalBrightness += brightness;
+                totalSamples++;
+
+                if (col >= 8 && col < 16 &&
+                    row >= 5 && row < 9) {
+
+                    centerBrightness += brightness;
+                    centerSamples++;
+                }
+            }
+        }
+
+        if (totalSamples == 0) {
+            return;
+        }
+
+        double average = (double) totalBrightness / totalSamples;
+
+        double centerAverage = centerSamples > 0
+            ? (double) centerBrightness / centerSamples
+            : 0;
+
+        Log.i(
+            TAG,
+            "Frames: " + frameCount +
+            " | Average brightness: " + String.format("%.1f", average) +
+            " | Center brightness: " + String.format("%.1f", centerAverage)
+        );
     }
 
     @Override
