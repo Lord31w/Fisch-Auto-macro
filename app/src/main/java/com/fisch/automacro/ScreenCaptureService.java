@@ -1,3 +1,4 @@
+
 package com.fisch.automacro;
 
 import android.app.Service;
@@ -14,6 +15,7 @@ import android.media.projection.MediaProjection;
 import android.media.projection.MediaProjectionManager;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.Handler;
 import android.util.DisplayMetrics;
 import android.view.WindowManager;
 
@@ -93,18 +95,18 @@ public class ScreenCaptureService extends Service {
         }
 
         projectionCallback = new MediaProjection.Callback() {
-    @Override
-    public void onStop() {
-        stopSelf();
-    }
-};
+            @Override
+            public void onStop() {
+                stopSelf();
+            }
+        };
 
-mediaProjection.registerCallback(
-    projectionCallback,
-    new android.os.Handler(getMainLooper())
-);
+        mediaProjection.registerCallback(
+            projectionCallback,
+            new Handler(getMainLooper())
+        );
 
-startCapture();
+        startCapture();
 
         return START_NOT_STICKY;
     }
@@ -130,15 +132,12 @@ startCapture();
         );
 
         imageReader.setOnImageAvailableListener(reader -> {
-
             Image image = reader.acquireLatestImage();
 
             if (image != null) {
-                // Кадр екрана успішно отримано.
                 image.close();
             }
-
-        }, null);
+        }, new Handler(getMainLooper()));
 
         virtualDisplay = mediaProjection.createVirtualDisplay(
             "FischScreenCapture",
@@ -151,29 +150,36 @@ startCapture();
             null
         );
     }
-@Override
-public void onDestroy() {
 
-    if (virtualDisplay != null) {
-        virtualDisplay.release();
-        virtualDisplay = null;
-    }
+    @Override
+    public void onDestroy() {
 
-    if (imageReader != null) {
-        imageReader.setOnImageAvailableListener(null, null);
-        imageReader.close();
-        imageReader = null;
-    }
-
-    if (mediaProjection != null) {
-        if (projectionCallback != null) {
-            mediaProjection.unregisterCallback(projectionCallback);
-            projectionCallback = null;
+        if (virtualDisplay != null) {
+            virtualDisplay.release();
+            virtualDisplay = null;
         }
 
-        mediaProjection.stop();
-        mediaProjection = null;
+        if (imageReader != null) {
+            imageReader.setOnImageAvailableListener(null, null);
+            imageReader.close();
+            imageReader = null;
+        }
+
+        if (mediaProjection != null) {
+            if (projectionCallback != null) {
+                mediaProjection.unregisterCallback(projectionCallback);
+                projectionCallback = null;
+            }
+
+            mediaProjection.stop();
+            mediaProjection = null;
+        }
+
+        super.onDestroy();
     }
 
-    super.onDestroy();
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
 }
