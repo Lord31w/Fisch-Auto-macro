@@ -1,4 +1,3 @@
-
 package com.fisch.automacro;
 
 import android.app.Service;
@@ -22,6 +21,7 @@ import android.util.Log;
 import android.view.WindowManager;
 
 import java.nio.ByteBuffer;
+import java.util.Locale;
 
 public class ScreenCaptureService extends Service {
 
@@ -56,6 +56,16 @@ public class ScreenCaptureService extends Service {
         Intent intent = new Intent(ACTION_STATUS);
         intent.setPackage(getPackageName());
         intent.putExtra(EXTRA_STATUS, value);
+        sendBroadcast(intent);
+    }
+
+    private void sendAnalysis(String value) {
+        Intent intent = new Intent(
+            "com.fisch.automacro.ANALYSIS_UPDATE"
+        );
+
+        intent.setPackage(getPackageName());
+        intent.putExtra("analysis", value);
         sendBroadcast(intent);
     }
 
@@ -234,10 +244,7 @@ public class ScreenCaptureService extends Service {
         int height = image.getHeight();
 
         long totalBrightness = 0;
-        long centerBrightness = 0;
-
         int totalSamples = 0;
-        int centerSamples = 0;
 
         for (int row = 0; row < SAMPLE_ROWS; row++) {
 
@@ -266,13 +273,6 @@ public class ScreenCaptureService extends Service {
 
                 totalBrightness += brightness;
                 totalSamples++;
-
-                if (col >= 8 && col < 16 &&
-                    row >= 5 && row < 9) {
-
-                    centerBrightness += brightness;
-                    centerSamples++;
-                }
             }
         }
 
@@ -280,18 +280,19 @@ public class ScreenCaptureService extends Service {
             return;
         }
 
-        double average = (double) totalBrightness / totalSamples;
+        double average =
+            (double) totalBrightness / totalSamples;
 
-        double centerAverage = centerSamples > 0
-            ? (double) centerBrightness / centerSamples
-            : 0;
-
-        Log.i(
-            TAG,
-            "Frames: " + frameCount +
-            " | Average brightness: " + String.format("%.1f", average) +
-            " | Center brightness: " + String.format("%.1f", centerAverage)
+        String result = String.format(
+            Locale.US,
+            "FRAMES: %d\nBRIGHTNESS: %.1f",
+            frameCount,
+            average
         );
+
+        sendAnalysis(result);
+
+        Log.i(TAG, result);
     }
 
     @Override
