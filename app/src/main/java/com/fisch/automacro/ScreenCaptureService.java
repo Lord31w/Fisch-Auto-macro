@@ -1,3 +1,4 @@
+
 package com.fisch.automacro;
 
 import android.app.Service;
@@ -42,8 +43,9 @@ public class ScreenCaptureService extends Service {
     private long frameCount = 0;
     private boolean active = false;
 
-    private static final int SAMPLE_COLS = 24;
-    private static final int SAMPLE_ROWS = 14;
+    private static final int GRID_W = 96;
+    private static final int GRID_H = 54;
+    private static final int EDGE_THRESHOLD = 45;
 
     @Override
     public void onCreate() {
@@ -243,19 +245,19 @@ public class ScreenCaptureService extends Service {
         int width = image.getWidth();
         int height = image.getHeight();
 
+        int[][] gray = new int[GRID_H][GRID_W];
+
         long totalBrightness = 0;
-        int totalSamples = 0;
+        int samples = 0;
 
-        for (int row = 0; row < SAMPLE_ROWS; row++) {
+        for (int y = 0; y < GRID_H; y++) {
+            int sourceY = y * height / GRID_H;
 
-            int y = row * height / SAMPLE_ROWS;
+            for (int x = 0; x < GRID_W; x++) {
+                int sourceX = x * width / GRID_W;
 
-            for (int col = 0; col < SAMPLE_COLS; col++) {
-
-                int x = col * width / SAMPLE_COLS;
-
-                int index = base + y * rowStride
-                    + x * pixelStride;
+                int index = base + sourceY * rowStride
+                    + sourceX * pixelStride;
 
                 if (index < 0 || index + 2 >= buffer.limit()) {
                     continue;
@@ -265,34 +267,127 @@ public class ScreenCaptureService extends Service {
                 int green = buffer.get(index + 1) & 0xFF;
                 int blue = buffer.get(index + 2) & 0xFF;
 
-                int brightness = (int) (
+                int value = (int) (
                     0.299 * red +
                     0.587 * green +
                     0.114 * blue
                 );
 
-                totalBrightness += brightness;
-                totalSamples++;
+                gray[y][x] = value;
+                totalBrightness += value;
+                samples++;
             }
         }
 
-        if (totalSamples == 0) {
+        if (samples == 0) {
             return;
         }
 
-        double average =
-            (double) totalBrightness / totalSamples;
+        boolean[][] horizontal = new boolean[GRID_H][GRID_W];
+        boolean[][] vertical = new boolean[GRID_H][GRID_W];
+
+        int edgePixels = 0;
+
+        for (int y = 1; y < GRID_H - 1; y++) {
+            for (int x = 1; x < GRID_W - 1; x++) {
+
+                int horizontalDiff = Math.abs(
+                    gray[y + 1][x] - gray[y - 1][x]
+                );
+
+                int verticalDiff = Math.abs(
+                    gray[y][x + 1] - gray[y][x - 1]
+                );
+
+                if (horizontalDiff > EDGE_THRESHOLD) {
+                    horizontal[y][x] = true;
+                    edgePixels++;
+                }
+
+                if (verticalDiff > EDGE_THRESHOLD) {
+                    vertical[y][x] = true;
+                    edgePixels++;
+                }
+            }
+        }
+
+        int horizontalLines = countHorizontalLines(horizontal);
+        int verticalLines = countVerticalLines(vertical);
+
+        double brightness = (double) totalBrightness / samples;
 
         String result = String.format(
             Locale.US,
-            "FRAMES: %d\nBRIGHTNESS: %.1f",
+            "FRAMES: %d\n" +
+            "BRIGHTNESS: %.1f\n" +
+            "EDGES: %d\n" +
+            "H-LINES: %d\n" +
+            "V-LINES: %d",
             frameCount,
-            average
+            brightness,
+            edgePixels,
+            horizontalLines,
+            verticalLines
         );
 
         sendAnalysis(result);
-
         Log.i(TAG, result);
+    }
+
+    private int countHorizontalLines(boolean[][] edges) {
+
+        int count = 0;
+
+        for (int y = 0; y < GRID_H; y++) {
+
+            int run = 0;
+
+            for (int x = 0; x < GRID_W; x++) {
+
+                if (edges[y][x]) {
+                    run++;
+                } else {
+                    if (run >= 10) {
+                        count++;
+                    }
+                    run = 0;
+                }
+            }
+
+            if (run >= 10) {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private int countVerticalLines(boolean[][] edges) {
+
+        int count = 0;
+
+        for (int x = 0; x < GRID_W; x++) {
+
+            int run = 0;
+
+            for (int y = 0; y < GRID_H; y++) {
+
+                if (edges[y][x]) {
+                    run++;
+                } else {
+                    if (run >= 8) {
+                        count++;
+                    }
+                    run = 0;
+                }
+            }
+
+            if (run >= 8) {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     @Override
