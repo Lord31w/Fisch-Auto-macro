@@ -54,11 +54,17 @@ public class OverlayService extends Service {
         Button stop = new Button(this);
         stop.setText("STOP");
 
+        Button close = new Button(this);
+        close.setText("CLOSE");
+
         layout.addView(title);
         layout.addView(status);
         layout.addView(ready);
         layout.addView(start);
         layout.addView(stop);
+        layout.addView(close);
+
+close.setOnClickListener(v -> stopSelf());
 
         ready.setOnClickListener(v ->
             status.setText("STATUS: READY"));
