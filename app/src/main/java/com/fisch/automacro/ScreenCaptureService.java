@@ -23,6 +23,11 @@ import android.view.WindowManager;
 
 public class ScreenCaptureService extends Service {
 
+    public static final String ACTION_STATUS =
+        "com.fisch.automacro.CAPTURE_STATUS";
+
+    public static final String EXTRA_STATUS = "status";
+
     private static final String CHANNEL_ID = "screen_capture";
     private static final String TAG = "FischCapture";
 
@@ -33,12 +38,20 @@ public class ScreenCaptureService extends Service {
 
     private Handler handler;
     private long frameCount = 0;
+    private boolean active = false;
 
     @Override
     public void onCreate() {
         super.onCreate();
         handler = new Handler(Looper.getMainLooper());
         createNotificationChannel();
+    }
+
+    private void sendStatus(String value) {
+        Intent intent = new Intent(ACTION_STATUS);
+        intent.setPackage(getPackageName());
+        intent.putExtra(EXTRA_STATUS, value);
+        sendBroadcast(intent);
     }
 
     private void createNotificationChannel() {
@@ -61,29 +74,29 @@ public class ScreenCaptureService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
 
         if (intent == null) {
+            sendStatus("ERROR");
             stopSelf();
             return START_NOT_STICKY;
         }
 
+        sendStatus("STARTING");
+
+        Notification notification =
+            new Notification.Builder(this, CHANNEL_ID)
+                .setContentTitle("Fisch Auto Macro")
+                .setContentText("Screen capture is active")
+                .setSmallIcon(android.R.drawable.ic_menu_view)
+                .build();
+
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(
                 1,
-                new Notification.Builder(this, CHANNEL_ID)
-                    .setContentTitle("Fisch Auto Macro")
-                    .setContentText("Screen capture is active")
-                    .setSmallIcon(android.R.drawable.ic_menu_view)
-                    .build(),
-                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                notification,
+                android.content.pm.ServiceInfo
+                    .FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
             );
         } else {
-            startForeground(
-                1,
-                new Notification.Builder(this)
-                    .setContentTitle("Fisch Auto Macro")
-                    .setContentText("Screen capture is active")
-                    .setSmallIcon(android.R.drawable.ic_menu_view)
-                    .build()
-            );
+            startForeground(1, notification);
         }
 
         int resultCode = intent.getIntExtra("resultCode", 0);
@@ -96,6 +109,7 @@ public class ScreenCaptureService extends Service {
         }
 
         if (data == null) {
+            sendStatus("ERROR");
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -105,25 +119,33 @@ public class ScreenCaptureService extends Service {
                 MEDIA_PROJECTION_SERVICE
             );
 
-        mediaProjection =
-            manager.getMediaProjection(resultCode, data);
+        try {
+            mediaProjection =
+                manager.getMediaProjection(resultCode, data);
 
-        if (mediaProjection == null) {
-            stopSelf();
-            return START_NOT_STICKY;
-        }
-
-        projectionCallback = new MediaProjection.Callback() {
-            @Override
-            public void onStop() {
-                Log.i(TAG, "Capture stopped by Android");
+            if (mediaProjection == null) {
+                sendStatus("ERROR");
                 stopSelf();
+                return START_NOT_STICKY;
             }
-        };
 
-        mediaProjection.registerCallback(projectionCallback, handler);
+            projectionCallback = new MediaProjection.Callback() {
+                @Override
+                public void onStop() {
+                    sendStatus("STOPPED");
+                    stopSelf();
+                }
+            };
 
-        startCapture();
+            mediaProjection.registerCallback(projectionCallback, handler);
+
+            startCapture();
+
+        } catch (Exception e) {
+            Log.e(TAG, "Capture error", e);
+            sendStatus("ERROR");
+            stopSelf();
+        }
 
         return START_NOT_STICKY;
     }
@@ -156,14 +178,13 @@ public class ScreenCaptureService extends Service {
                 try {
                     frameCount++;
 
-                    if (frameCount == 1 || frameCount % 30 == 0) {
-                        Log.i(
-                            TAG,
-                            "Frames: " + frameCount
-                            + ", size: "
-                            + image.getWidth() + "x"
-                            + image.getHeight()
-                        );
+                    if (!active) {
+                        active = true;
+                        sendStatus("ACTIVE");
+                    }
+
+                    if (frameCount % 30 == 0) {
+                        Log.i(TAG, "Frames: " + frameCount);
                     }
 
                 } finally {
@@ -189,6 +210,8 @@ public class ScreenCaptureService extends Service {
 
     @Override
     public void onDestroy() {
+
+        sendStatus("STOPPED");
 
         if (virtualDisplay != null) {
             virtualDisplay.release();
