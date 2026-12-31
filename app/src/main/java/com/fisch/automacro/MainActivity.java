@@ -2,9 +2,13 @@ package com.fisch.automacro;
 
 import android.app.Activity;
 import android.os.Bundle;
-import android.graphics.Color;
+import android.content.Intent;
+import android.provider.Settings;
+import android.net.Uri;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.view.Gravity;
-import android.widget.*;
 
 public class MainActivity extends Activity {
 
@@ -16,43 +20,28 @@ public class MainActivity extends Activity {
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setGravity(Gravity.CENTER);
         layout.setPadding(30, 30, 30, 30);
-        layout.setBackgroundColor(Color.rgb(18, 22, 30));
 
         TextView title = new TextView(this);
         title.setText("FISCH AUTO MACRO");
-        title.setTextSize(26);
-        title.setTextColor(Color.WHITE);
-        title.setGravity(Gravity.CENTER);
+        title.setTextSize(24);
 
-        TextView status = new TextView(this);
-        status.setText("STATUS: READY");
-        status.setTextSize(18);
-        status.setTextColor(Color.GREEN);
-        status.setGravity(Gravity.CENTER);
-
-        Button ready = new Button(this);
-        ready.setText("READY");
-
-        Button start = new Button(this);
-        start.setText("START");
-
-        Button stop = new Button(this);
-        stop.setText("STOP");
+        Button overlay = new Button(this);
+        overlay.setText("OPEN FLOATING PANEL");
 
         layout.addView(title);
-        layout.addView(status);
-        layout.addView(ready);
-        layout.addView(start);
-        layout.addView(stop);
+        layout.addView(overlay);
 
-        ready.setOnClickListener(v ->
-            status.setText("STATUS: READY"));
-
-        start.setOnClickListener(v ->
-            status.setText("STATUS: STARTED"));
-
-        stop.setOnClickListener(v ->
-            status.setText("STATUS: STOPPED"));
+        overlay.setOnClickListener(v -> {
+            if (Settings.canDrawOverlays(this)) {
+                startService(new Intent(this, OverlayService.class));
+            } else {
+                Intent intent = new Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName())
+                );
+                startActivity(intent);
+            }
+        });
 
         setContentView(layout);
     }
